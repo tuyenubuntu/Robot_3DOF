@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<color_configuration>
+    <!-- General detection settings -->
+    <settings>
+        <min_pixel_threshold>500</min_pixel_threshold>
+        <morph_kernel_size>5</morph_kernel_size>
+        <!-- Region of Interest (ROI) in resized 600px frame -->
+        <roi y_start="40" y_end="390" x_start="110" x_end="470" />
+    </settings>
+
+    <!-- HSV Color Thresholds: H (0-179), S (0-255), V (0-255) -->
+    <!-- 'code' maps to the integer sent to Arduino (g|<code>) -->
+    <colors>
+        <color name="BLUE" code="0">
+            <range h_min="95" s_min="100" v_min="80" h_max="135" s_max="255" v_max="255" />
+        </color>
+
+        <color name="RED" code="1">
+            <!-- Red wraps around 0 and 180 in OpenCV HSV -->
+            <range h_min="0" s_min="100" v_min="80" h_max="10" s_max="255" v_max="255" />
+            <range h_min="170" s_min="100" v_min="80" h_max="179" s_max="255" v_max="255" />
+        </color>
+
+        <color name="WHITE" code="2">
+            <range h_min="0" s_min="0" v_min="160" h_max="179" s_max="60" v_max="255" />
+        </color>
+    </colors>
+</color_configuration>
