@@ -10,7 +10,7 @@ def main():
 
     # Initialize hardware services
     serial_service = SerialService(port="COM1", baudrate=9600, timeout=1)
-    camera_service = CameraService(camera_index=1)
+    camera_service = CameraService(camera_index=0)
 
     # Initialize and display main window
     main_ui = MainUI(serial_service=serial_service, camera_service=camera_service)

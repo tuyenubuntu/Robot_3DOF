@@ -1,8 +1,9 @@
 import serial
+import serial.tools.list_ports
 
 
 class SerialService:
-    def __init__(self, port="COM1", baudrate=9600, timeout=1, log_callback=None):
+    def __init__(self, port=None, baudrate=9600, timeout=1, log_callback=None):
         self.port = port
         self.baudrate = baudrate
         self.timeout = timeout
@@ -17,17 +18,47 @@ class SerialService:
         else:
             print(message)
 
+    def _find_arduino_port(self):
+        """Scan available COM ports and return the first USB Serial / Arduino port (excluding COM1)."""
+        keywords = ("CH340", "ARDUINO", "USB SERIAL", "USB-SERIAL", "CP210", "FTDI")
+        ports = serial.tools.list_ports.comports()
+
+        for p in ports:
+            if p.device.upper() == "COM1":
+                continue
+            desc = f"{p.description} {p.manufacturer or ''}".upper()
+            if any(key in desc for key in keywords):
+                return p.device
+
+        return None
+
     def connect(self):
-        """Attempt to open the serial port; fallback to offline mode on failure."""
+        """Attempt to open the Arduino serial port; fallback to offline mode on failure."""
+        target_port = self.port
+
+        # Auto-detect if no port is specified or if legacy default "COM1" is passed
+        if target_port is None or target_port.upper() in ("AUTO", "COM1"):
+            target_port = self._find_arduino_port()
+
+        if not target_port:
+            self.serial_conn = None
+            self.init_message = (
+                "Arduino not connected (No USB Serial device found; skipped COM1). "
+                "Running in Offline mode."
+            )
+            return
+
         try:
             self.serial_conn = serial.Serial(
-                self.port, baudrate=self.baudrate, timeout=self.timeout
+                target_port, baudrate=self.baudrate, timeout=self.timeout
             )
-            self.init_message = f"Successfully connected to {self.serial_conn.name}."
+            self.port = target_port
+            self.init_message = f"Successfully connected to Arduino on {self.serial_conn.name}."
         except Exception as error:
             self.serial_conn = None
             self.init_message = (
-                f"Arduino not connected (Skipped {self.port}: {error}). Running in Offline mode."
+                f"Arduino not connected (Failed on {target_port}: {error}). "
+                "Running in Offline mode."
             )
 
     @property

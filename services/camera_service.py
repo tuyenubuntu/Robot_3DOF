@@ -35,10 +35,13 @@ class CameraService:
 
     def start(self):
         """Open the camera capture device."""
+        print(f"[DEBUG] Dang mo camera voi index = {self.camera_index}")
         if self.is_active:
             return True
 
         self.cap = cv2.VideoCapture(self.camera_index, cv2.CAP_DSHOW)
+        if not self.cap.isOpened():
+            self.cap = cv2.VideoCapture(self.camera_index)
         if not self.cap.isOpened():
             self.cap.release()
             self.cap = None
@@ -147,6 +150,49 @@ class CameraService:
         combined_mask = cv2.morphologyEx(combined_mask, cv2.MORPH_OPEN, self.morph_kernel)
         combined_mask = cv2.morphologyEx(combined_mask, cv2.MORPH_CLOSE, self.morph_kernel)
         return combined_mask
+
+    def draw_overlay(self, frame):
+        """Draw ROI box, object contours, and detected color label onto a copy of the frame."""
+        display_frame = frame.copy()
+        y_start, y_end, x_start, x_end = self.roi
+
+        # 1. Vẽ khung giới hạn vùng nhận diện (ROI) màu xanh lá
+        cv2.rectangle(display_frame, (x_start, y_start), (x_end, y_end), (0, 255, 0), 2)
+        cv2.putText(
+            display_frame, "ROI", (x_start, max(y_start - 8, 15)),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 0), 2
+        )
+
+        # 2. Nhận diện màu trong vùng ROI
+        roi_frame = frame[y_start:y_end, x_start:x_end]
+        hsv_frame = cv2.cvtColor(roi_frame, cv2.COLOR_BGR2HSV)
+
+        best_color = "NONE"
+        best_mask = None
+        max_pixels = 0
+
+        for color_name in self.color_thresholds:
+            mask = self._build_color_mask(hsv_frame, color_name)
+            pixel_count = cv2.countNonZero(mask)
+            if pixel_count > max_pixels:
+                max_pixels = pixel_count
+                best_color = color_name
+                best_mask = mask
+
+        # 3. Nếu đạt ngưỡng pixel, vẽ đường bao (contour) và nhãn tên màu lên vật thể
+        if best_mask is not None and max_pixels >= self.min_pixel_threshold:
+            contours, _ = cv2.findContours(best_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            for cnt in contours:
+                if cv2.contourArea(cnt) >= self.min_pixel_threshold:
+                    cnt_shifted = cnt + np.array([[[x_start, y_start]]])
+                    cv2.drawContours(display_frame, [cnt_shifted], -1, (0, 0, 255), 2)
+                    x, y, w, h = cv2.boundingRect(cnt_shifted)
+                    cv2.putText(
+                        display_frame, f"{best_color} ({max_pixels}px)",
+                        (x, max(y - 10, 20)), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 255), 2
+                    )
+
+        return display_frame
 
     def inspect_color(self, frame):
         """

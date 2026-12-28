@@ -2,6 +2,7 @@ import os
 import sys
 from datetime import datetime
 from PySide6.QtCore import QFile, QIODevice, QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtUiTools import QUiLoader
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -28,7 +29,8 @@ class MainUI:
         self.current_state = 0
 
         # Load Qt Designer .ui file
-        ui_path = os.path.join(os.path.dirname(__file__), "color_inspection.ui")
+        ui_dir = os.path.dirname(__file__)
+        ui_path = os.path.join(ui_dir, "color_inspection.ui")
         ui_file = QFile(ui_path)
         if not ui_file.open(QIODevice.OpenModeFlag.ReadOnly):
             print(f"Failed to open UI file: {ui_file.errorString()}")
@@ -41,6 +43,15 @@ class MainUI:
         if not self.window:
             print(loader.errorString())
             sys.exit(-1)
+
+        # Set application & window icon
+        icon_path = os.path.join(ui_dir, "OpenCV_logo_black.png")
+        if os.path.exists(icon_path):
+            app_icon = QIcon(icon_path)
+            self.window.setWindowIcon(app_icon)
+            app = QApplication.instance()
+            if app is not None:
+                app.setWindowIcon(app_icon)
 
         # Bind UI widgets and connect events
         self.bind_widgets()
@@ -169,14 +180,15 @@ class MainUI:
             elif self.current_state == 2:
                 self.lbl_status.setStyleSheet("background-color: rgb(255, 0, 0)")
 
-        # Enable Test button only when running in Offline mode (no Arduino connected)
+        # Enable Test button when running in Offline mode (no Arduino connected)
         if self.btn_test:
             self.btn_test.setEnabled(not self.serial.is_connected)
 
-        # Capture and display live camera feed if active
+        # Capture and display live camera feed with ROI & contour overlay
         frame = self.camera.read_frame()
         if frame is not None and self.lbl_camera:
-            camera_pixmap = self.camera.frame_to_pixmap(frame)
+            display_frame = self.camera.draw_overlay(frame)
+            camera_pixmap = self.camera.frame_to_pixmap(display_frame)
             self.lbl_camera.setPixmap(camera_pixmap)
 
         # Read incoming feedback from Arduino
@@ -223,9 +235,29 @@ class MainUI:
                             f"g|{self.color_code}", f"Sent inspection result: {color_name}"
                         )
                 else:
-                    self.log_info("Inspection triggered, but no valid object detected.")
+                    if self.is_offline_test:
+                        self.log_info(
+                            "[Offline Test] Inspection triggered, but no valid object detected."
+                        )
+                    else:
+                        self.log_info(
+                            "No valid object detected -> Defaulting to WHITE (code 2)."
+                        )
+                        self.serial.send_command(
+                            "g|2", "Sent fallback inspection result: WHITE"
+                        )
             else:
-                self.log_info("Inspection failed: Camera frame is unavailable.")
+                if self.is_offline_test:
+                    self.log_info(
+                        "[Offline Test] Inspection failed: Camera frame is unavailable."
+                    )
+                else:
+                    self.log_info(
+                        "Camera frame unavailable -> Defaulting to WHITE (code 2)."
+                    )
+                    self.serial.send_command(
+                        "g|2", "Sent fallback inspection result: WHITE"
+                    )
 
             self.trigger_inspection = 0
             self.is_offline_test = False
